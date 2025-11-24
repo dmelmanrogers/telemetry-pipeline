@@ -1,6 +1,5 @@
 """
-Debugging Efficiency Analysis using Industry-Standard Metrics
-Based on research from Microsoft PRIMO, Google Engineering Productivity, and GitHub Insights
+Wanted to implement this analysis tool based on a paper from Microsoft PRIMO but ran out of time
 """
 
 import numpy as np
@@ -15,7 +14,7 @@ logger = structlog.get_logger()
 
 @dataclass
 class EfficiencyMetrics:
-    """Industry-standard debugging efficiency metrics."""
+
     
     # Core metrics
     time_to_first_edit: float          # Normalized time until first code change
