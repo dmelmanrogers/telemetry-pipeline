@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telemetry Pipeline - Trace Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #0066CC;
+            --primary-dark: #0052A3;
+            --success: #00AA55;
+            --danger: #FF3B30;
+            --warning: #FF9500;
+            --bg: #F5F7FA;
+            --bg-white: #FFFFFF;
+            --text-primary: #1A1D23;
+            --text-secondary: #6B7280;
+            --border: #E5E8ED;
+            --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04);
+            --shadow-lg: 0 4px 12px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.04);
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+        
+        .header {
+            background: var(--bg-white);
+            border-bottom: 1px solid var(--border);
+            padding: 1.5rem 2rem;
+            box-shadow: var(--shadow);
+        }
+        
+        .header-content {
+            max-width: 1440px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+        }
+        
+        .header-stats {
+            display: flex;
+            gap: 2rem;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+        
+        .header-stat {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .container {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 2rem;
+            height: calc(100vh - 80px);
+        }
+        
+        .sidebar {
+            background: var(--bg-white);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: var(--shadow);
+        }
+        
+        .sidebar-header {
+            padding: 1.25rem;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg);
+        }
+        
+        .sidebar-header h2 {
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+        }
+        
+        .trace-list {
+            overflow-y: auto;
+            flex: 1;
+            padding: 0.5rem;
+        }
+        
+        .trace-item {
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            background: var(--bg);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            border: 2px solid transparent;
+        }
+        
+        .trace-item:hover {
+            background: var(--bg-white);
+            border-color: var(--border);
+            transform: translateX(2px);
+        }
+        
+        .trace-item.selected {
+            background: var(--bg-white);
+            border-color: var(--primary);
+            box-shadow: var(--shadow);
+        }
+        
+        .trace-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 0.125rem 0.5rem;
+            border-radius: 12px;
+            margin-bottom: 0.5rem;
+        }
+        
+        .trace-status.passed {
+            background: rgba(0, 170, 85, 0.1);
+            color: var(--success);
+        }
+        
+        .trace-status.failed {
+            background: rgba(255, 59, 48, 0.1);
+            color: var(--danger);
+        }
+        
+        .trace-title {
+            font-size: 0.9375rem;
+            font-weight: 500;
+            color: var(--text-primary);
+            margin-bottom: 0.25rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .trace-meta {
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+            display: flex;
+            gap: 1rem;
+        }
+        
+        .content {
+            background: var(--bg-white);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            overflow-y: auto;
+            box-shadow: var(--shadow);
+        }
+        
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            padding: 3rem;
+            text-align: center;
+        }
+        
+        .empty-icon {
+            width: 64px;
+            height: 64px;
+            margin-bottom: 1rem;
+            opacity: 0.2;
+        }
+        
+        .empty-state h3 {
+            font-size: 1.125rem;
+            font-weight: 500;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .empty-state p {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+        }
+        
+        .trace-details {
+            padding: 2rem;
+        }
+        
+        .section {
+            margin-bottom: 2rem;
+            background: var(--bg);
+            border-radius: 8px;
+            padding: 1.5rem;
+            border: 1px solid var(--border);
+        }
+        
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .section-icon {
+            width: 20px;
+            height: 20px;
+            opacity: 0.6;
+        }
+        
+        .section h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        .data-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+        
+        .data-item {
+            background: var(--bg-white);
+            padding: 0.75rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+        }
+        
+        .data-label {
+            font-size: 0.75rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+        }
+        
+        .data-value {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+        
+        .score-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .score-item {
+            background: var(--bg-white);
+            padding: 1rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+        }
+        
+        .score-label {
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .score-bar {
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 0.5rem;
+        }
+        
+        .score-fill {
+            height: 100%;
+            background: var(--primary);
+            transition: width 0.3s ease;
+        }
+        
+        .score-value {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        .event-timeline {
+            position: relative;
+            padding-left: 2rem;
+        }
+        
+        .event-timeline::before {
+            content: '';
+            position: absolute;
+            left: 0.75rem;
+            top: 0.5rem;
+            bottom: 0.5rem;
+            width: 2px;
+            background: var(--border);
+        }
+        
+        .event-item {
+            background: var(--bg-white);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            position: relative;
+        }
+        
+        .event-item::before {
+            content: '';
+            position: absolute;
+            left: -1.375rem;
+            top: 1.25rem;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--bg-white);
+            border: 2px solid var(--primary);
+        }
+        
+        .event-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+        
+        .event-type {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            padding: 0.125rem 0.5rem;
+            background: var(--primary);
+            color: white;
+            border-radius: 4px;
+        }
+        
+        .event-time {
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+        }
+        
+        .event-content {
+            font-family: 'SF Mono', Monaco, 'Courier New', monospace;
+            font-size: 0.8125rem;
+            background: var(--bg);
+            padding: 0.75rem;
+            border-radius: 4px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+        
+        .refresh-btn {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            width: 48px;
+            height: 48px;
+            border-radius: 24px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            cursor: pointer;
+            box-shadow: var(--shadow-lg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+        
+        .refresh-btn:hover {
+            background: var(--primary-dark);
+            transform: scale(1.05);
+        }
+        
+        .refresh-btn:active {
+            transform: scale(0.95);
+        }
+        
+        .loading {
+            padding: 2rem;
+            text-align: center;
+            color: var(--text-secondary);
+        }
+        
+        .error {
+            padding: 1rem;
+            background: rgba(255, 59, 48, 0.1);
+            color: var(--danger);
+            border-radius: 6px;
+            margin: 1rem;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <h1>Developer Telemetry Pipeline</h1>
+            <div class="header-stats">
+                <div class="header-stat">
+                    <span id="traceCount">0</span> traces
+                </div>
+                <div class="header-stat">
+                    <span id="avgScore">0</span> avg score
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="container">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>Traces</h2>
+            </div>
+            <div class="trace-list" id="traceList">
+                <div class="loading">Loading traces...</div>
+            </div>
+        </aside>
+        
+        <main class="content" id="mainContent">
+            <div class="empty-state">
+                <svg class="empty-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+                <h3>No trace selected</h3>
+                <p>Select a trace from the sidebar to view details</p>
+            </div>
+        </main>
+    </div>
+    
+    <button class="refresh-btn" onclick="loadTraces()" title="Refresh">
+        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+        </svg>
+    </button>
+    
+    <script>
+        const API_BASE_URL = 'http://localhost:8000/api/v1';
+        const API_KEY = 'test-api-key';
+        let traces = [];
+        
+        async function loadTraces() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/traces`, {
+                    headers: { 'X-API-Key': API_KEY }
+                });
+                
+                if (!response.ok) throw new Error('Failed to load traces');
+                
+                traces = await response.json();
+                displayTraces(traces);
+                updateStats();
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('traceList').innerHTML = 
+                    '<div class="error">Failed to load traces</div>';
+            }
+        }
+        
+        function updateStats() {
+            document.getElementById('traceCount').textContent = traces.length;
+            
+            if (traces.length > 0) {
+                const avgScore = traces.reduce((sum, trace) => {
+                    return sum + (trace.qa_results?.llm_evaluation?.overall_score || 0);
+                }, 0) / traces.length;
+                document.getElementById('avgScore').textContent = avgScore.toFixed(1);
+            }
+        }
+        
+        function displayTraces(traces) {
+            const listElement = document.getElementById('traceList');
+            
+            if (traces.length === 0) {
+                listElement.innerHTML = '<div class="empty-state">No traces yet</div>';
+                return;
+            }
+            
+            listElement.innerHTML = traces.map(trace => {
+                const testsPassed = trace.qa_results?.tests?.passed;
+                const statusClass = testsPassed ? 'passed' : 'failed';
+                const statusText = testsPassed ? '✓ PASSED' : '✗ FAILED';
+                
+                return `
+                    <div class="trace-item" onclick="selectTrace('${trace.trace_id}')">
+                        <div class="trace-status ${statusClass}">${statusText}</div>
+                        <div class="trace-title">${trace.metadata.issue.title}</div>
+                        <div class="trace-meta">
+                            <span>${trace.metadata.developer_id}</span>
+                            <span>${trace.metadata.session.duration_minutes}m</span>
+                            <span>${trace.events?.length || 0} events</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        async function selectTrace(traceId) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/traces/${traceId}`, {
+                    headers: { 'X-API-Key': API_KEY }
+                });
+                
+                if (!response.ok) throw new Error('Failed to load trace');
+                
+                const trace = await response.json();
+                displayTraceDetails(trace);
+                
+                document.querySelectorAll('.trace-item').forEach(item => {
+                    item.classList.remove('selected');
+                    if (item.onclick.toString().includes(traceId)) {
+                        item.classList.add('selected');
+                    }
+                });
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('mainContent').innerHTML = 
+                    '<div class="error">Failed to load trace details</div>';
+            }
+        }
+        
+        function displayTraceDetails(trace) {
+            const qa = trace.qa_results || {};
+            const tests = qa.tests || {};
+            const llm = qa.llm_evaluation || {};
+            const scores = llm.scores || {};
+            
+            document.getElementById('mainContent').innerHTML = `
+                <div class="trace-details">
+                    <div class="section">
+                        <div class="section-header">
+                            <h3>Metadata</h3>
+                        </div>
+                        <div class="data-grid">
+                            <div class="data-item">
+                                <div class="data-label">Repository</div>
+                                <div class="data-value">${trace.metadata.repository.url.split('/').pop()}</div>
+                            </div>
+                            <div class="data-item">
+                                <div class="data-label">Branch</div>
+                                <div class="data-value">${trace.metadata.repository.branch}</div>
+                            </div>
+                            <div class="data-item">
+                                <div class="data-label">Developer</div>
+                                <div class="data-value">${trace.metadata.developer_id}</div>
+                            </div>
+                            <div class="data-item">
+                                <div class="data-label">Duration</div>
+                                <div class="data-value">${trace.metadata.session.duration_minutes} minutes</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="section">
+                        <div class="section-header">
+                            <h3>QA Results</h3>
+                        </div>
+                        <div class="score-grid">
+                            <div class="score-item">
+                                <div class="score-label">Reasoning Clarity</div>
+                                <div class="score-bar">
+                                    <div class="score-fill" style="width: ${(scores.reasoning_clarity || 0) * 20}%"></div>
+                                </div>
+                                <div class="score-value">${scores.reasoning_clarity || 0}/5</div>
+                            </div>
+                            <div class="score-item">
+                                <div class="score-label">Solution Efficiency</div>
+                                <div class="score-bar">
+                                    <div class="score-fill" style="width: ${(scores.solution_efficiency || 0) * 20}%"></div>
+                                </div>
+                                <div class="score-value">${scores.solution_efficiency || 0}/5</div>
+                            </div>
+                            <div class="score-item">
+                                <div class="score-label">Code Quality</div>
+                                <div class="score-bar">
+                                    <div class="score-fill" style="width: ${(scores.code_quality || 0) * 20}%"></div>
+                                </div>
+                                <div class="score-value">${scores.code_quality || 0}/5</div>
+                            </div>
+                            <div class="score-item">
+                                <div class="score-label">Debugging Methodology</div>
+                                <div class="score-bar">
+                                    <div class="score-fill" style="width: ${(scores.debugging_methodology || 0) * 20}%"></div>
+                                </div>
+                                <div class="score-value">${scores.debugging_methodology || 0}/5</div>
+                            </div>
+                        </div>
+                        <div class="data-item">
+                            <div class="data-label">Overall Score</div>
+                            <div class="data-value" style="font-size: 1.5rem; color: var(--primary);">
+                                ${llm.overall_score || 0}/5
+                            </div>
+                            <div style="margin-top: 0.5rem; color: var(--text-secondary); font-size: 0.875rem;">
+                                ${llm.feedback || 'No feedback available'}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="section">
+                        <div class="section-header">
+                            <h3>Events Timeline</h3>
+                        </div>
+                        <div class="event-timeline">
+                            ${trace.events?.map(event => `
+                                <div class="event-item">
+                                    <div class="event-header">
+                                        <div class="event-type">${event.type}</div>
+                                        <div class="event-time">${new Date(event.timestamp).toLocaleTimeString()}</div>
+                                    </div>
+                                    <div class="event-content">${JSON.stringify(event.data, null, 2)}</div>
+                                </div>
+                            `).join('') || '<p>No events recorded</p>'}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Load traces on startup
+        loadTraces();
+    </script>
+</body>
+</html>

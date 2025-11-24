@@ -1,0 +1,35 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies including Docker CLI, git, and gosu
+RUN apt-get update && apt-get install -y \
+    gcc \
+    postgresql-client \
+    curl \
+    git \
+    gosu \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Docker CLI
+RUN curl -fsSL https://get.docker.com | sh
+
+# Install Python dependencies
+COPY requirements.qa.txt .
+RUN pip install --no-cache-dir -r requirements.qa.txt
+
+# Copy application code
+COPY qa /app/qa
+COPY shared /app/shared
+
+# Create non-root user
+RUN useradd -m -u 1000 qauser && \
+    chown -R qauser:qauser /app
+
+# Copy entrypoint script (runs as root to fix permissions)
+COPY qa/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Entrypoint runs as root to fix docker group, then switches to qauser
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["celery", "-A", "qa.worker", "worker", "--loglevel=info"]
