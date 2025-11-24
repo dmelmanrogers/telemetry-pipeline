@@ -346,10 +346,6 @@ telemetry-pipeline/
 - SQL injection prevention via SQLAlchemy ORM
 - Secrets management via environment variables
 
-## License
-
-MIT
-
 ## Contact
 
 For questions about this implementation, please open an issue on GitHub.
