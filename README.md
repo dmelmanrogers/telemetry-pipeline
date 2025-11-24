@@ -188,21 +188,14 @@ Before implementation, I would ask the researcher:
 
 ### 4. Scope & Trade-offs
 
-**MVP Features (In Scope):**
-- ✅ RESTful API for trace submission (batch and incremental)
-- ✅ PostgreSQL persistence with JSONB
-- ✅ Docker-based test execution
-- ✅ LLM quality evaluation with GPT-4
-- ✅ Single docker-compose deployment
-- ✅ Basic web UI for viewing traces
+**Features:**
+- RESTful API for trace submission (batch and incremental)
+- PostgreSQL persistence with JSONB
+- Docker-based test execution
+- LLM quality evaluation with GPT-4
+- Single docker-compose deployment
+- Basic web UI for viewing traces
 
-**Nice-to-Have (Out of Scope for MVP):**
-- ❌ Real-time WebSocket streaming
-- ❌ Multi-tenant isolation
-- ❌ Advanced analytics dashboard
-- ❌ Automatic PII detection/redaction
-- ❌ Distributed tracing across multiple services
-- ❌ ML-based anomaly detection
 
 **Key Trade-offs:**
 - **Simplicity over Scale**: Monolithic architecture for faster development
